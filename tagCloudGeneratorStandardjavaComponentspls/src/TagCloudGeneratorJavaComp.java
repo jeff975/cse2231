@@ -111,15 +111,18 @@ public final class TagCloudGeneratorJavaComp {
     public static int isValidNum(int targetNum, BufferedReader input) {
 
         int validNum = targetNum;
-        while (validNum <= 0) {
+        final int max = 65535;
+        while (validNum <= 0 || validNum >= max) {
             System.out.println(
                     "Invalid number. Enter a positive integer less than 65535: ");
 
             try {
                 validNum = Integer.parseInt(input.readLine());
+            } catch (NumberFormatException e) {
+                validNum = -1;
+                System.out.println("Please enter a valid integer.");
             } catch (IOException e) {
-                // TODO Auto-generated catch block
-                e.printStackTrace();
+                System.err.println("Error reading input.");
             }
         }
 
@@ -145,8 +148,7 @@ public final class TagCloudGeneratorJavaComp {
         try {
             s = inputFile.readLine();
         } catch (IOException e) {
-            // TODO Auto-generated catch block
-            e.printStackTrace();
+            System.err.println("Error reading input file.");
         }
         while (s != null) {
             int i = 0;
@@ -167,8 +169,7 @@ public final class TagCloudGeneratorJavaComp {
             try {
                 s = inputFile.readLine();
             } catch (IOException e) {
-                // TODO Auto-generated catch block
-                e.printStackTrace();
+                System.err.println("Error reading input file.");
             }
         }
 
@@ -208,7 +209,7 @@ public final class TagCloudGeneratorJavaComp {
         outputFile.write("<!DOCTYPE html>\n");
         outputFile.write("<html lang=\"en\">\n");
         outputFile.write("<head>\n");
-        outputFile.write(" <title> Top" + num + "words in " + title + "</title>\n");
+        outputFile.write(" <title> Top " + num + " words in " + title + "</title>\n");
         outputFile
                 .write("<link href=\"https://cse22x1.engineering.osu.edu/2231/assignments"
                         + "/projects/tag-cloud-generator/data/tagcloud.css\""
@@ -236,6 +237,8 @@ public final class TagCloudGeneratorJavaComp {
             Map<String, Integer> wordMap, int n) {
 
         List<Map.Entry<String, Integer>> entries = new ArrayList<>(wordMap.entrySet());
+        
+        wordMap.remove("'");
 
         /*
          * Sort by count first(highest to lowest)
@@ -377,19 +380,21 @@ public final class TagCloudGeneratorJavaComp {
              */
             inputFile = new BufferedReader(new FileReader(inputFileName));
             outFile = new PrintWriter(new FileWriter(outputFileName));
-
+            
             System.out.print("Enter the number of words to be included in the tag: ");
             int userNumber = Integer.parseInt(console.readLine());
+            userNumber = isValidNum(userNumber, console);
 
             /*
              * Build word map.
              */
             Map<String, Integer> words = wordTracker(inputFile);
+            
             /*
              * Get top N words
              */
-
             List<Map.Entry<String, Integer>> topWords = getTopWords(words, userNumber);
+            
 
             /*
              * Generate output file.
