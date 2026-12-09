@@ -4,14 +4,12 @@ import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
-
-import components.simplewriter.SimpleWriter;
-import components.sortingmachine.SortingMachine;
-import components.sortingmachine.SortingMachine1L;
 
 /**
  * This program inputs a text from a given file and outputs a file containing a
@@ -47,8 +45,7 @@ public final class TagCloudGeneratorJavaComp {
             implements Comparator<Map.Entry<String, Integer>> {
         @Override
         public int compare(Map.Entry<String, Integer> o1, Map.Entry<String, Integer> o2) {
-            //B.V:I changed this to take care of cases where two words have the same count
-            int result = o2.getValue().compareTo(o1.getValue()); //B.V: was backwards~ now fixed
+            int result = o2.getValue().compareTo(o1.getValue());
             if (result == 0) {
                 result = o1.getKey().compareTo(o2.getKey());
             }
@@ -66,7 +63,6 @@ public final class TagCloudGeneratorJavaComp {
         HashSet<Character> sep = new HashSet<Character>();
         char[] separators = { '\t', '\n', '\r', ',', '.', ':', ';', '-', '_', '!', '?',
                 '"', '(', ')', '[', ']', '{', '}', '*', '/', ' ', '`', '|' };
-        //B.V~  added more separators
         for (int i = 0; i < separators.length; i++) {
             sep.add(separators[i]);
         }
@@ -113,7 +109,6 @@ public final class TagCloudGeneratorJavaComp {
      *
      */
     public static int isValidNum(int targetNum, BufferedReader input) {
-        //B.V~simplified
 
         int validNum = targetNum;
         while (validNum <= 0) {
@@ -121,7 +116,7 @@ public final class TagCloudGeneratorJavaComp {
                     "Invalid number. Enter a positive integer less than 65535: ");
 
             try {
-                validNum = input.read();
+                validNum = Integer.parseInt(input.readLine());
             } catch (IOException e) {
                 // TODO Auto-generated catch block
                 e.printStackTrace();
@@ -198,7 +193,7 @@ public final class TagCloudGeneratorJavaComp {
      *
      * @param inputFile
      *            the file containing the words
-     * @param outFile
+     * @param outputFile
      *            the output stream
      * @param num
      *            the number of words to generate a tag cloud
@@ -235,37 +230,34 @@ public final class TagCloudGeneratorJavaComp {
      *            Map containing each word and its occurrence
      * @param n
      *            the number of words to include in tag cloud
-     * @return sorting machine containing top N words in alphabetical order
+     * @return list containing top N words in alphabetical order
      */
-    private static SortingMachine<Map.Entry<String, Integer>> getTopWords(
+    private static List<Map.Entry<String, Integer>> getTopWords(
             Map<String, Integer> wordMap, int n) {
 
-        //TODO
-        if (wordMap.hasKey("'")) {
-            wordMap.remove("'");
-        }
+        List<Map.Entry<String, Integer>> entries = new ArrayList<>(wordMap.entrySet());
 
-        SortingMachine<Pair<String, Integer>> byCount = new SortingMachine1L<>(
-                new MapPairValueLT());
+        /*
+         * Sort by count first(highest to lowest)
+         */
+        entries.sort(new MapPairValueLT());
 
-        SortingMachine<Pair<String, Integer>> byWord = new SortingMachine1L<>(
-                new MapPairKeyLT());
+        /*
+         * Copy only the top N entries
+         */
+        int limit = Math.min(n, entries.size());
 
-        while (wordMap.size() > 0) {
-            byCount.add(wordMap.removeAny());
-        }
-
-        byCount.changeToExtractionMode();
-
-        int limit = Math.min(n, byCount.size());
+        List<Map.Entry<String, Integer>> topWords = new ArrayList<>();
 
         for (int i = 0; i < limit; i++) {
-            byWord.add(byCount.removeFirst());
+            topWords.add(entries.get(i));
         }
+        /*
+         * Sort the selected words alphebtically
+         */
+        topWords.sort(new MapEntryKeyLT());
 
-        byWord.changeToExtractionMode();
-
-        return byWord;
+        return topWords;
     }
 
     /**
@@ -306,19 +298,18 @@ public final class TagCloudGeneratorJavaComp {
      * @updates out.content
      * @ensures out.content = #out.content * [tag cloud html]
      */
-    private static void outputTagCloud(SimpleWriter out,
-            SortingMachine<Pair<String, Integer>> words) {
-        SortingMachine<Map.Entry<String, Integer><String, Integer>> temp = new SortingMachine1L<>(
-                new MapPairKeyLT());
+    private static void outputTagCloud(PrintWriter out,
+            List<Map.Entry<String, Integer>> words) {
+
         int minCount = Integer.MAX_VALUE;
-        int maxCount = 0;
+        int maxCount = Integer.MIN_VALUE;
+
         /*
          * Get the min and max values
          */
+        for (Map.Entry<String, Integer> entry : words) {
 
-        while (words.size() > 0) {
-            Pair<String, Integer> p = words.removeFirst();
-            int count = p.value();
+            int count = entry.getValue();
 
             if (count < minCount) {
                 minCount = count;
@@ -326,16 +317,15 @@ public final class TagCloudGeneratorJavaComp {
             if (count > maxCount) {
                 maxCount = count;
             }
-            temp.add(p);
-
         }
 
-        temp.changeToExtractionMode();
+        /*
+         * output each word
+         */
+        for (Map.Entry<String, Integer> entry : words) {
 
-        while (temp.size() > 0) {
-            Pair<String, Integer> p = temp.removeFirst();
-            String word = p.key();
-            int count = p.value();
+            String word = entry.getKey();
+            int count = entry.getValue();
 
             int size = fontSize(count, minCount, maxCount);
 
@@ -364,63 +354,74 @@ public final class TagCloudGeneratorJavaComp {
      *            the command line arguments; unused here
      */
     public static void main(String[] args) {
-        BufferedReader input = new BufferedReader(new InputStreamReader(System.in));
+        /*
+         * Initialize variables
+         */
+        BufferedReader console = new BufferedReader(new InputStreamReader(System.in));
+        BufferedReader inputFile = null;
         PrintWriter outFile = null;
 
-        String inputFileName;
-        String outputFileName;
-
-        /*
-         * Input file from user and name of output file.
-         */
-        System.out.println("Enter a file to generate tag cloud: ");
-        inputFileName = input.readLine();
-
-        System.out.println("Enter a name for the output file: ");
-        outputFileName = input.readLine();
-
-        //check to see if we can open the given files names
         try {
-            input = new BufferedReader(new FileReader(inputFileName));
+
+            /*
+             * Get file names from user
+             */
+            System.out.print("Enter a file to generate tag cloud: ");
+            String inputFileName = console.readLine();
+
+            System.out.print("Enter a name for the output file: ");
+            String outputFileName = console.readLine();
+
+            /*
+             * open files
+             */
+            inputFile = new BufferedReader(new FileReader(inputFileName));
             outFile = new PrintWriter(new FileWriter(outputFileName));
+
+            System.out.print("Enter the number of words to be included in the tag: ");
+            int userNumber = Integer.parseInt(console.readLine());
+
+            /*
+             * Build word map.
+             */
+            Map<String, Integer> words = wordTracker(inputFile);
+            /*
+             * Get top N words
+             */
+
+            List<Map.Entry<String, Integer>> topWords = getTopWords(words, userNumber);
+
+            /*
+             * Generate output file.
+             */
+            outputHeader(outFile, inputFileName, userNumber);
+            outputTagCloud(outFile, topWords);
+            outputFooter(outFile);
+            System.out.print("Tag cloud successfully generated.");
         } catch (IOException e) {
-            System.err.println("Error 1");
-        }
 
-        /*
-         * Get a number of words included in the generated tag cloud. Check if
-         * it is a valid number.
-         */
-        System.out.println("Enter the number of words to be included in the tag cloud: ");
-        int userNumber = 0;
-        userNumber = input.read();
+            System.err.println("Error: unable to read or write one of the files.");
 
-        /*
-         * Check for invalid input.
-         */
-        userNumber = isValidNum(userNumber, input);
+        } catch (NumberFormatException e) {
+            System.err.println("Error: number of words must be a valid integer.");
 
-        //makes the map of all of the words in the file
-        //add try catch to this function
-        Map<String, Integer> words = wordTracker(input);
+        } finally {
+            try {
+                if (inputFile != null) {
+                    inputFile.close();
+                }
+            } catch (IOException e) {
+                System.err.println("Error: closing input file");
+            }
 
-        //fix this
-        SortingMachine<Pair<String, Integer>> topWords = getTopWords(words, userNumber);
-
-        /*
-         * Output generate tag cloud
-         */
-
-        outputHeader(outFile, inputFileName, userNumber);
-        outputTagCloud(outFile, topWords);
-        outputFooter(outFile);
-
-        try {
-            input.close();
-            outFile.close();
-        } catch (IOException e) {
-            System.err.println("Error closing file");
+            if (outFile != null) {
+                outFile.close();
+            }
+            try {
+                console.close();
+            } catch (IOException e) {
+                System.err.println("Error: closing concole input.");
+            }
         }
     }
-
 }
